@@ -570,7 +570,14 @@ export class SnowAndSparkles {
   }
 
   update(time, dt, weights, settings) {
-    this.snowPoints.visible = settings.showSnow;
+    const snowOn = Boolean(settings.showSnow);
+    this.snowPoints.visible = snowOn;
+    this.fireflyPoints.visible = snowOn;
+    this.bokehPoints.visible = snowOn;
+    this.meteors.forEach((m) => {
+      m.pts.visible = snowOn;
+    });
+
     this.snowUniforms.uTime.value = time;
     this.snowUniforms.uDensity.value = settings.stardustDensity;
 
@@ -585,6 +592,6 @@ export class SnowAndSparkles {
     this.bokehUniforms.uTime.value = time;
     this.bokehUniforms.uDensity.value = settings.stardustDensity;
 
-    this._updateMeteors(dt);
+    if (snowOn) this._updateMeteors(dt);
   }
 }

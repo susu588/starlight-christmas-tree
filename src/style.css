@@ -20,7 +20,7 @@
   --scrollbar-thumb: rgba(236, 208, 140, 0.46);
   --scrollbar-track: rgba(255, 255, 255, 0.06);
 
-  --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'></polyline></svg>");
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
 }
 
 [data-theme="classicGold"] {
@@ -120,7 +120,7 @@ body.is-panorama .code-overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 10;
+  z-index: 20;
   transition: opacity 0.55s ease, visibility 0.55s ease;
 }
 
@@ -781,8 +781,10 @@ body.is-zen .restore-hud-btn {
 }
 
 .panel-body {
-  padding: 14px 16px 18px;
+  padding: 14px 16px 22px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
@@ -1164,35 +1166,45 @@ input[type="range"]:focus-visible {
   outline-offset: 2px;
 }
 
-/* Custom Accessible Checkboxes per Modern Web Guidance */
+/* Bulletproof Accessible Checkboxes (cross-browser iOS Safari / Android Chrome / Desktop) */
 .toggle-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 2px 10px;
+  gap: 6px 10px;
 }
 
 .toggle-item {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-block-size: 34px;
-  font-size: 12px;
+  gap: 9px;
+  min-block-size: 40px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 12.5px;
   color: var(--text-ivory);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.toggle-item:active {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .checkbox-custom {
-  --checkbox-size: 16px;
-  --checkbox-icon-size: 10px;
+  --checkbox-size: 18px;
+  --checkbox-icon-size: 12px;
+  -webkit-appearance: none;
   appearance: none;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
   display: inline-grid;
   place-content: center;
-  inline-size: var(--checkbox-size);
-  aspect-ratio: 1;
   margin: 0;
-  border-radius: 4px;
-  border: 1.5px solid rgba(236, 208, 140, 0.62);
-  background: rgba(6, 5, 14, 0.65);
+  border-radius: 5px;
+  border: 1.5px solid rgba(236, 208, 140, 0.65);
+  background-color: rgba(6, 5, 14, 0.72);
   color: #161106;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease;
@@ -1200,16 +1212,18 @@ input[type="range"]:focus-visible {
 
 .checkbox-custom::before {
   content: "";
-  inline-size: var(--checkbox-icon-size);
-  aspect-ratio: 1;
+  width: var(--checkbox-icon-size);
+  height: var(--checkbox-icon-size);
   background-color: currentColor;
+  -webkit-mask: var(--icon-check) no-repeat center / contain;
   mask: var(--icon-check) no-repeat center / contain;
-  scale: 0;
+  opacity: 0;
+  transform: scale(0);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .checkbox-custom::before {
-    transition: scale 140ms ease;
+    transition: transform 140ms ease, opacity 140ms ease;
   }
 }
 
@@ -1219,7 +1233,8 @@ input[type="range"]:focus-visible {
 }
 
 .checkbox-custom:checked::before {
-  scale: 1;
+  opacity: 1;
+  transform: scale(1);
 }
 
 .checkbox-custom:focus-visible {
@@ -1559,7 +1574,8 @@ dialog.ornate-dialog[open]:where(:not([data-closing])) {
     display: none;
   }
 
-  .code-overlay.is-ambient {
+  .code-overlay.is-ambient,
+  .toggle-desktop-only {
     display: none;
   }
 
@@ -1567,6 +1583,11 @@ dialog.ornate-dialog[open]:where(:not([data-closing])) {
     left: 16px;
     bottom: calc(90px + env(safe-area-inset-bottom, 0px));
     font-size: 26px;
+  }
+
+  body.is-panel-open .merry-banner {
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
 
   .editorial-blessing {
@@ -1646,7 +1667,7 @@ dialog.ornate-dialog[open]:where(:not([data-closing])) {
     right: 12px;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px));
     width: auto;
-    max-height: 64dvh;
+    max-height: min(68dvh, calc(100dvh - 118px));
   }
 
   .toast-banner {

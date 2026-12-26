@@ -337,10 +337,19 @@ export class UIController {
         this.state[key] = cb.checked;
         if (key === 'showBlessingCard' || key === 'showAmbientCode') {
           this._syncOverlayVisibility();
+          if (key === 'showBlessingCard') {
+            this.showToast(cb.checked ? '已开启祝福文案显示' : '已隐藏祝福文案（收起面板可见效果）', 2200);
+          }
         }
         this.callbacks.onSettingChange?.(key, cb.checked);
       });
     });
+
+    // Prevent touch/pointer drags inside drawers from bubbling into 3D OrbitControls or backdrop
+    for (const drawer of [this.el.settingsPanel, this.el.photoDrawer]) {
+      drawer.addEventListener('pointerdown', (e) => e.stopPropagation());
+      drawer.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    }
 
     // Drawers (mutually exclusive)
     this.el.togglePhotoDrawerBtn.addEventListener('click', () => this.setPhotoDrawerOpen());

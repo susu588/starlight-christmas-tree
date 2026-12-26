@@ -258,8 +258,10 @@ export class ChristmasScene {
       if (hitIdx >= 0) {
         this.selectPhotoWithTether(hitIdx);
       } else if (!this.introDirector.active && this.pointer.y > -0.25) {
-        this.callbacks.onUserSkyClick?.();
-        this._launchSkyClickFirework();
+        const allowFirework = this.callbacks.onUserSkyClick?.();
+        if (allowFirework !== false) {
+          this._launchSkyClickFirework();
+        }
       }
     };
 

@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
     <title>星光圣诞树 · 12 — 25 · Merry Christmas</title>
-    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/style.css?v=g4" />
     <script type="importmap">
       {
         "imports": {
@@ -295,9 +295,9 @@
               <div class="slider-row">
                 <div class="slider-head">
                   <label for="sliderFireworkScale">烟花规模</label>
-                  <output data-readout="fireworkScale">1.25×</output>
+                  <output data-readout="fireworkScale">1.05×</output>
                 </div>
-                <input id="sliderFireworkScale" type="range" min="0.7" max="1.8" step="0.05" value="1.25" data-setting="fireworkScale" data-format="mult" />
+                <input id="sliderFireworkScale" type="range" min="0.7" max="1.8" step="0.05" value="1.05" data-setting="fireworkScale" data-format="mult" />
               </div>
 
               <div class="slider-row">
@@ -311,25 +311,25 @@
               <div class="slider-row">
                 <div class="slider-head">
                   <label for="sliderTreeBright">树体亮度</label>
-                  <output data-readout="treeBrightness">112%</output>
+                  <output data-readout="treeBrightness">100%</output>
                 </div>
-                <input id="sliderTreeBright" type="range" min="0.4" max="1.8" step="0.02" value="1.12" data-setting="treeBrightness" data-format="pct" />
+                <input id="sliderTreeBright" type="range" min="0.4" max="1.8" step="0.02" value="1" data-setting="treeBrightness" data-format="pct" />
               </div>
 
               <div class="slider-row">
                 <div class="slider-head">
                   <label for="sliderNebulaBright">星海亮度</label>
-                  <output data-readout="nebulaBrightness">115%</output>
+                  <output data-readout="nebulaBrightness">100%</output>
                 </div>
-                <input id="sliderNebulaBright" type="range" min="0.4" max="1.8" step="0.02" value="1.15" data-setting="nebulaBrightness" data-format="pct" />
+                <input id="sliderNebulaBright" type="range" min="0.4" max="1.8" step="0.02" value="1" data-setting="nebulaBrightness" data-format="pct" />
               </div>
 
               <div class="slider-row">
                 <div class="slider-head">
                   <label for="sliderBloom">泛光强度</label>
-                  <output data-readout="bloomIntensity">56%</output>
+                  <output data-readout="bloomIntensity">30%</output>
                 </div>
-                <input id="sliderBloom" type="range" min="0.05" max="0.95" step="0.01" value="0.56" data-setting="bloomIntensity" data-format="pct" />
+                <input id="sliderBloom" type="range" min="0.05" max="0.95" step="0.01" value="0.3" data-setting="bloomIntensity" data-format="pct" />
               </div>
 
               <div class="slider-row">
@@ -397,7 +397,7 @@
                   <input type="checkbox" class="checkbox-custom" data-setting="showBlessingCard" checked />
                   <span>祝福文案</span>
                 </label>
-                <label class="toggle-item">
+                <label class="toggle-item toggle-desktop-only">
                   <input type="checkbox" class="checkbox-custom" data-setting="showAmbientCode" checked />
                   <span>左侧代码诗</span>
                 </label>
@@ -512,6 +512,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="./src/main.js?v=g3"></script>
+    <script type="module" src="./src/main.js?v=g4"></script>
   </body>
 </html>

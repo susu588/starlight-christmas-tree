@@ -892,6 +892,11 @@ export class FireworksSystem {
     const isPanorama = settings.cameraPreset === 'panorama';
     const scaleMul = (settings.fireworkScale ?? 1.05) * 0.86;
 
+    // If continuous fireworks are turned OFF, clear pending automatic volleys immediately
+    if (!settings.showFireworks) {
+      this.pendingLaunches = this.pendingLaunches.filter((item) => item.opts?.userTriggered);
+    }
+
     // Drain staggered volley launch queue
     for (let i = this.pendingLaunches.length - 1; i >= 0; i--) {
       this.pendingLaunches[i].delay -= dt;

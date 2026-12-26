@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, THEMES } from './config/presets.js';
 import { generateDefaultMemories } from './assets/defaultMemories.js';
 import { ChristmasScene } from './scene/ChristmasScene.js';
 import { UIController } from './ui/UIController.js';
-import { HandGestureController } from './gestures/HandGestureController.js?v=g3';
+import { HandGestureController } from './gestures/HandGestureController.js?v=g4';
 import { MusicBox } from './audio/MusicBox.js';
 
 const COPY_STORAGE_KEY = 'starlight_tree_custom_copy_v5';
@@ -184,7 +184,14 @@ function bootstrap() {
       musicBox.playFireworkSound(type, userTriggered);
     },
     onUserSkyClick() {
+      // If a drawer is open on mobile/desktop, tapping the canvas cleanly closes the drawer instead of firing a hidden firework!
+      if (document.body.classList.contains('is-panel-open')) {
+        ui?.setPanelOpen(false);
+        ui?.setPhotoDrawerOpen(false);
+        return false;
+      }
       musicBox.unlockSfx();
+      return true;
     },
     onIntroStart() {
       ui?.setIntroMode(true);

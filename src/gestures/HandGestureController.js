@@ -522,8 +522,8 @@ export class HandGestureController {
     if (tipDist > pipDist * 1.16 && tipDist > mcpDist * 1.26 && minCos > 0.56) {
       return 1;
     }
-    // Clearly folded / curled into palm
-    if (tipDist < pipDist * 1.02 || tipDist < mcpDist * 1.08 || cosPip < 0.12) {
+    // Clearly folded / curled tightly into palm (strict threshold prevents mid-motion misfires!)
+    if ((tipDist < pipDist * 0.92 && cosPip < 0.15) || tipDist < mcpDist * 0.98) {
       return -1;
     }
     // Ambiguous intermediate state (during hand open/close transition)

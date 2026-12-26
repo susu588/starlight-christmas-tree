@@ -741,7 +741,7 @@ export class UIController {
     this.el.gestureBtn.classList.toggle('is-active', active);
     this.el.gestureBtn.setAttribute('aria-pressed', String(active));
     const span = this.el.gestureBtn.querySelector('.btn-label');
-    if (span) span.textContent = active ? '关手势' : '手势';
+    if (span) span.textContent = window.innerWidth <= 768 ? '手势' : active ? '关手势' : '手势';
     this._syncOverlayVisibility();
   }
 

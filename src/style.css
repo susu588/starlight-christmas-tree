@@ -1549,29 +1549,55 @@ dialog.ornate-dialog[open]:where(:not([data-closing])) {
    =================================================================== */
 @media (max-width: 768px) {
   .top-left-badge {
-    top: 16px;
-    left: 14px;
+    top: 15px;
+    left: 10px;
+    gap: 5px;
+  }
+
+  .flake-mark {
+    width: 13px;
+    height: 13px;
+  }
+
+  .date-badge-text {
+    font-size: 11.5px;
+    letter-spacing: 0.14em;
   }
 
   .top-right-bar {
-    top: 12px;
-    right: 12px;
-    gap: 6px;
+    top: 11px;
+    right: 10px;
+    gap: 4px;
   }
 
   .icon-circle-btn {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .icon-circle-btn svg,
+  .btn-svg {
+    width: 14px;
+    height: 14px;
   }
 
   .top-pill-btn {
-    height: 34px;
-    padding: 0 10px;
-    font-size: 11.5px;
+    height: 30px;
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 11px;
+    letter-spacing: 0.03em;
   }
 
   #toggleZenBtn {
     display: none;
+  }
+
+  @media (max-width: 390px) {
+    .date-badge-text {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+    }
   }
 
   .code-overlay.is-ambient,

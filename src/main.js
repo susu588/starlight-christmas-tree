@@ -1,8 +1,8 @@
 import { DEFAULT_SETTINGS, THEMES } from './config/presets.js';
 import { generateDefaultMemories } from './assets/defaultMemories.js';
 import { ChristmasScene } from './scene/ChristmasScene.js';
-import { UIController } from './ui/UIController.js';
-import { HandGestureController } from './gestures/HandGestureController.js?v=g4';
+import { UIController } from './ui/UIController.js?v=g5';
+import { HandGestureController } from './gestures/HandGestureController.js?v=g5';
 import { MusicBox } from './audio/MusicBox.js';
 
 const COPY_STORAGE_KEY = 'starlight_tree_custom_copy_v5';
@@ -251,6 +251,7 @@ function bootstrap() {
   function setMode(modeId) {
     state.mode = modeId;
     scene.setMode(modeId, false);
+    gestureCtrl.syncSceneMode(modeId);
     ui.syncFromState();
   }
 
@@ -381,6 +382,7 @@ function bootstrap() {
             ui.setGestureActive(true);
             ui.setGestureBadge('1/3 开启相机…');
             await gestureCtrl.start();
+            gestureCtrl.syncSceneMode(state.mode);
           } catch (err) {
             gestureCtrl.stop();
             ui.setGestureActive(false);

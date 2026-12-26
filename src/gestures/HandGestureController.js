@@ -1,13 +1,14 @@
-// Balanced, Rock-Solid 3D Hand Gesture Controller powered by MediaPipe Hands (v4)
-// Calibrated for real handheld phones, tablets & desktops:
-//   1) Uses anatomical KNUCKLE RATIO (`dist(tip, mcp) / dist(pip, mcp)`) in TRUE 3D WORLD SPACE
-//      (`multiHandWorldLandmarks`), which gives a massive 60% gap between straight (~2.0) and
-//      curled (~0.9) on EVERY finger including the short pinky — zero tilt/portrait distortion!
-//   2) Balanced confidence (0.66 detect / 0.60 track) so hands are reliably detected in normal
-//      indoor lighting without hallucinating faces/clothes.
-//   3) Smooth Leaky-Bucket Hold Accumulator (~0.45s steady hold) + Gentle Velocity Gate +
-//      1.2s mode cooldown: responsive when you intentionally pose, immune to 1-2 frame flickers!
-//   4) Clear live PIP badge feedback ("等待手势…" -> "已检测手部" -> "握拳 60%" -> "✓ 握拳 · 聚拢星树").
+// Balanced, Rock-Solid 3D Hand Gesture Controller powered by MediaPipe Hands (v5)
+// Calibrated for real handheld phones, tablets & desktops (including dim indoor rooms):
+//   1) Mobile uses fast Lite model (modelComplexity: 0, 0.42 detect/track) + auto dim-room
+//      contrast/exposure lift on the offscreen inference canvas so hands lock instantly even
+//      in cozy/low-light rooms without changing the user's video preview.
+//   2) Uses anatomical KNUCKLE RATIO (`dist(tip, mcp) / dist(pip, mcp)`) in TRUE 3D WORLD SPACE
+//      (`multiHandWorldLandmarks`) with tolerant thresholds so fingers-held-together Open Palm
+//      and short pinkies both classify accurately.
+//   3) Smooth Leaky-Bucket Hold Accumulator (~0.52s steady hold) + Gentle Velocity Gate +
+//      1.5s mode cooldown: responsive when you intentionally pose, zero random jumping!
+//   4) Always re-binds `hands.onResults` for the current session so stop() -> start() never drops frames.
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -117,7 +118,7 @@ export class HandGestureController {
     this.videoAspect = 4 / 3;
 
     this._offCanvas = document.createElement('canvas');
-    this._offCtx = this._offCanvas.getContext('2d', { willReadFrequently: false });
+    this._offCtx = this._offCanvas.getContext('2d', { willReadFrequently: true });
     this._lockedVideoW = 0;
     this._lockedVideoH = 0;
 
@@ -146,9 +147,9 @@ export class HandGestureController {
 
     this.committedMode = 'none';
     this.lastHandSeenAt = 0;
-    this.lastModeSwitchTime = 0;
-    this.lastPhotoTriggerTime = 0;
-    this.lastFireworkTriggerTime = 0;
+    this.lastModeSwitchTime = -10000;
+    this.lastPhotoTriggerTime = -10000;
+    this.lastFireworkTriggerTime = -10000;
     this._lastBadgeText = '';
 
     this._onVisibility = () => {
@@ -170,6 +171,13 @@ export class HandGestureController {
     if (text === this._lastBadgeText) return;
     this._lastBadgeText = text;
     this.callbacks.onGestureBadge?.(text);
+  }
+
+  syncSceneMode(sceneMode) {
+    if (sceneMode === 'tree') this.committedMode = 'fist';
+    else if (sceneMode === 'scatter') this.committedMode = 'open';
+    else if (sceneMode === 'heart') this.committedMode = 'peace';
+    else this.committedMode = 'none';
   }
 
   _resetTrackingState() {
@@ -261,10 +269,10 @@ export class HandGestureController {
     this.canvasEl.width = vw;
     this.canvasEl.height = vh;
 
-    const maxSide = this.isMobileOrTablet ? 416 : 512;
+    const maxSide = this.isMobileOrTablet ? 360 : 512;
     const scale = Math.min(1, maxSide / Math.max(vw, vh));
-    const offW = Math.max(192, Math.round(vw * scale));
-    const offH = Math.max(192, Math.round(vh * scale));
+    const offW = Math.max(160, Math.round(vw * scale));
+    const offH = Math.max(160, Math.round(vh * scale));
     this._offCanvas.width = offW;
     this._offCanvas.height = offH;
     this.videoAspect = this.isMobileOrTablet ? offW / Math.max(1, offH) : vw / Math.max(1, vh);
@@ -283,26 +291,60 @@ export class HandGestureController {
     const h = this._offCanvas.height;
     if (w > 0 && h > 0 && this.videoEl.readyState >= 2) {
       this._offCtx.drawImage(this.videoEl, 0, 0, w, h);
+
+      // Auto low-light contrast + exposure lift for dark/cozy rooms (boosts hand contrast for MediaPipe ONLY!)
+      try {
+        const img = this._offCtx.getImageData(0, 0, w, h);
+        const d = img.data;
+        let sum = 0;
+        let samples = 0;
+        const stride = Math.max(16, Math.floor(d.length / 4 / 120) * 4);
+        for (let i = 0; i < d.length; i += stride) {
+          sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+          samples++;
+        }
+        const avgLuma = sum / Math.max(1, samples);
+        if (avgLuma > 4 && avgLuma < 120) {
+          const gain = Math.min(2.25, 138 / Math.max(26, avgLuma));
+          const blackFloor = 10;
+          const lift = 12;
+          for (let i = 0; i < d.length; i += 4) {
+            d[i] = Math.min(255, Math.max(0, (d[i] - blackFloor) * gain + lift));
+            d[i + 1] = Math.min(255, Math.max(0, (d[i + 1] - blackFloor) * gain + lift));
+            d[i + 2] = Math.min(255, Math.max(0, (d[i + 2] - blackFloor) * gain + lift));
+          }
+          this._offCtx.putImageData(img, 0, 0);
+        }
+      } catch {
+        // Ignore security/readback issues if any
+      }
+
       return this._offCanvas;
     }
     return this.videoEl;
   }
 
   async _initHandsEngine(sessionId) {
-    if (this.hands) return;
+    if (this.hands) {
+      // CRITICAL: always re-bind onResults to the current sessionId when reusing the engine!
+      this.hands.onResults((results) => {
+        if (this._sessionId === sessionId && this.active) this._onResults(results);
+      });
+      return;
+    }
     const base = this.assetBase;
     const hands = new window.Hands({
       locateFile: (file) => `${base}/${file}`,
     });
     hands.setOptions({
       maxNumHands: 1,
-      modelComplexity: 1,
-      // Balanced indoor-friendly confidence: reliably finds real hands while rejecting background clutter
-      minDetectionConfidence: 0.66,
-      minTrackingConfidence: 0.6,
+      // Mobile uses Lite (0) + 0.42 confidence for instant lock in dim rooms; anti-jitter layer handles stability!
+      modelComplexity: this.isMobileOrTablet ? 0 : 1,
+      minDetectionConfidence: this.isMobileOrTablet ? 0.42 : 0.60,
+      minTrackingConfidence: this.isMobileOrTablet ? 0.42 : 0.55,
     });
     hands.onResults((results) => {
-      if (this._sessionId === sessionId) this._onResults(results);
+      if (this._sessionId === sessionId && this.active) this._onResults(results);
     });
 
     if (typeof hands.initialize === 'function') {
@@ -534,8 +576,8 @@ export class HandGestureController {
       if (l1 > 1e-5 && l2 > 1e-5) cosPip = (v1x * v2x + v1y * v2y) / (l1 * l2);
     }
 
-    // Clearly straight & extended (works cleanly even for the short pinky!)
-    if (knuckleRatio > 1.56 && wristRatio > 1.05 && cosPip > 0.45) {
+    // Clearly straight & extended (accepts naturally cupped palms up to ~60° bend, rejects half-curled rest)
+    if (knuckleRatio > 1.55 && wristRatio > 1.07 && cosPip > 0.48) {
       return 1;
     }
     // Clearly curled / folded into palm
@@ -548,7 +590,7 @@ export class HandGestureController {
   _classifyGesture(lm2D, wlm3D = null) {
     const aspect = this.videoAspect || 1;
     const palm2D = dist2DAspect(lm2D[0], lm2D[9], aspect);
-    if (palm2D < 0.08 || palm2D > 0.85) return 'none';
+    if (palm2D < 0.06 || palm2D > 1.15) return 'none';
 
     const use3D = Array.isArray(wlm3D) && wlm3D.length === 21;
     const src = use3D ? wlm3D : lm2D;
@@ -558,33 +600,35 @@ export class HandGestureController {
     const mid = this._fingerState(src, 9, 10, 11, 12, use3D, aspect);
     const ring = this._fingerState(src, 13, 14, 15, 16, use3D, aspect);
     const pinky = this._fingerState(src, 17, 18, 19, 20, use3D, aspect);
+    const upCount = [idx, mid, ring, pinky].filter((v) => v === 1).length;
+    const curledCount = [idx, mid, ring, pinky].filter((v) => v === -1).length;
 
     const palmRef = Math.max(0.03, d(src[0], src[9]));
     const pinchRatio = d(src[4], src[8]) / palmRef;
 
-    // 1) OK (👌): thumb & index pinched close while middle + ring clearly extended (pinky tolerant)
-    if (pinchRatio < 0.42 && mid === 1 && ring === 1 && pinky !== -1) {
+    // 1) OK (👌): thumb tip & index tip tightly pinched while middle + ring clearly extended
+    if (pinchRatio < 0.36 && mid === 1 && ring === 1 && pinky !== -1) {
       return 'ok';
     }
 
-    // 2) Closed Fist (✊): ALL 4 fingers clearly curled
-    if (idx === -1 && mid === -1 && ring === -1 && pinky === -1) {
+    // 2) Closed Fist (✊): all 4 fingers curled (or 3 curled + 0 extended to tolerate pinky occlusion)
+    if (curledCount === 4 || (curledCount >= 3 && upCount === 0)) {
       return 'fist';
     }
 
-    // 3) Open Palm (🖐️): ALL 4 fingers clearly straight
-    if (idx === 1 && mid === 1 && ring === 1 && pinky === 1) {
+    // 3) Open Palm (🖐️): 4 fingers straight (or 3 straight + 0 curled), works even when fingers are held together!
+    if (upCount === 4 || (upCount >= 3 && curledCount === 0)) {
       return 'open';
     }
 
-    // 4) Point Up (☝️): ONLY index clearly straight & pointing upward; other 3 clearly curled
+    // 4) Point Up (☝️): ONLY index clearly straight & pointing upward; other 3 curled
     if (idx === 1 && mid === -1 && ring === -1 && pinky === -1 && lm2D[8].y < lm2D[5].y - 0.03) {
       return 'point';
     }
 
-    // 5) Victory / Peace (✌️): index + middle clearly straight with clear V-spread; ring + pinky curled
+    // 5) Victory / Peace (✌️): index + middle straight with V-spread; ring + pinky curled
     const vSpread = d(src[8], src[12]) / palmRef;
-    if (idx === 1 && mid === 1 && ring === -1 && pinky === -1 && vSpread > 0.25) {
+    if (idx === 1 && mid === 1 && ring === -1 && pinky === -1 && vSpread > 0.22) {
       return 'peace';
     }
 
@@ -644,7 +688,7 @@ export class HandGestureController {
 
     this.lastHandSeenAt = now;
 
-    const alpha = this.isMobileOrTablet ? 0.42 : 0.48;
+    const alpha = this.isMobileOrTablet ? 0.45 : 0.50;
     this.smoothed2D = this._smoothArray(this.smoothed2D, raw2D, alpha);
     if (raw3D) {
       this.smoothed3D = this._smoothArray(this.smoothed3D, raw3D, alpha);
@@ -695,11 +739,10 @@ export class HandGestureController {
     }
 
     if (rawGesture === this.chargeGesture) {
-      // ~5 steady frames (~0.42s on mobile, ~0.55s for OK) to reach 1.0!
-      const step = rawGesture === 'ok' ? 0.18 : 0.22;
+      // ~5 steady frames (~0.45-0.55s on mobile, ~0.6s for OK) to reach 100% — snappy yet jitter-free!
+      const step = rawGesture === 'ok' ? 0.17 : 0.22;
       this.chargeValue = Math.min(1.0, this.chargeValue + step);
     } else {
-      // Switching to a new pose drains old charge quickly before adopting new gesture
       this.chargeValue -= 0.34;
       if (this.chargeValue <= 0) {
         this.chargeGesture = rawGesture;
@@ -710,28 +753,30 @@ export class HandGestureController {
     }
 
     if (this.chargeValue < 1.0) {
-      if (rawGesture !== this.committedMode && this.chargeValue >= 0.32) {
+      if (rawGesture !== this.committedMode && this.chargeValue >= 0.16) {
         this._setBadge(`保持${GESTURE_SHORT[rawGesture]} ${Math.round(this.chargeValue * 100)}%`);
+      } else if (rawGesture === this.committedMode) {
+        this._setBadge(GESTURE_LABELS[rawGesture]);
       }
       return;
     }
 
-    // Charge reached 100% -> trigger cleanly with cooldown!
+    // Charge reached 100% -> trigger cleanly with solid anti-bounce cooldowns!
     if (rawGesture === 'ok') {
-      if (!this.chargeFired && now - this.lastPhotoTriggerTime > 2600) {
+      if (!this.chargeFired && now - this.lastPhotoTriggerTime > 3000) {
         this.chargeFired = true;
         this.lastPhotoTriggerTime = now;
         this._setBadge(GESTURE_LABELS.ok);
         this.callbacks.onGesture?.('ok');
       }
     } else if (rawGesture === 'point') {
-      if (!this.chargeFired && now - this.lastFireworkTriggerTime > 1900) {
+      if (!this.chargeFired && now - this.lastFireworkTriggerTime > 2200) {
         this.chargeFired = true;
         this.lastFireworkTriggerTime = now;
         this._setBadge(GESTURE_LABELS.point);
         this.callbacks.onGesture?.('point');
       }
-    } else if (rawGesture !== this.committedMode && now - this.lastModeSwitchTime > 1200) {
+    } else if (rawGesture !== this.committedMode && now - this.lastModeSwitchTime > 1500) {
       this.chargeFired = true;
       this.lastModeSwitchTime = now;
       this.committedMode = rawGesture;

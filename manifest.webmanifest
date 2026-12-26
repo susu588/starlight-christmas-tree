@@ -1,0 +1,18 @@
+{
+  "name": "星光圣诞树 · Starlight Christmas Tree",
+  "short_name": "星光圣诞树",
+  "description": "3D 交互式粒子星光圣诞树、巨幕烟花与手势魔法体验",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#04030c",
+  "theme_color": "#04030c",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

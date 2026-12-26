@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="60%">
+      <stop offset="0%" stop-color="#221346" />
+      <stop offset="65%" stop-color="#0b071c" />
+      <stop offset="100%" stop-color="#04030c" />
+    </radialGradient>
+    <linearGradient id="tree" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff8ff" />
+      <stop offset="42%" stop-color="#edb8fc" />
+      <stop offset="100%" stop-color="#8b62e0" />
+    </linearGradient>
+    <radialGradient id="star" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="40%" stop-color="#ffeab8" />
+      <stop offset="100%" stop-color="rgba(255,220,255,0)" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <ellipse cx="256" cy="408" rx="164" ry="34" fill="#c89eff" opacity="0.22" />
+  <polygon points="256,112 368,386 144,386" fill="url(#tree)" opacity="0.92" />
+  <circle cx="256" cy="108" r="64" fill="url(#star)" />
+  <path d="M256 64 L264 100 L300 108 L264 116 L256 152 L248 116 L212 108 L248 100 Z" fill="#ffffff" />
+  <rect x="206" y="366" width="32" height="32" rx="5" fill="#f7cf92" />
+  <rect x="270" y="370" width="28" height="28" rx="5" fill="#e65c7a" />
+  <rect x="240" y="374" width="28" height="26" rx="5" fill="#ffdfaa" />
+</svg>

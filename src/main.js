@@ -1,8 +1,8 @@
 import { DEFAULT_SETTINGS, THEMES } from './config/presets.js';
 import { generateDefaultMemories } from './assets/defaultMemories.js';
-import { ChristmasScene } from './scene/ChristmasScene.js';
-import { UIController } from './ui/UIController.js?v=g5';
-import { HandGestureController } from './gestures/HandGestureController.js?v=g5';
+import { ChristmasScene } from './scene/ChristmasScene.js?v=g6';
+import { UIController } from './ui/UIController.js?v=g6';
+import { HandGestureController } from './gestures/HandGestureController.js?v=g6';
 import { MusicBox } from './audio/MusicBox.js';
 
 const COPY_STORAGE_KEY = 'starlight_tree_custom_copy_v5';
@@ -239,7 +239,9 @@ function bootstrap() {
           if (ui.el.dialog.open) ui.closePhotoModal();
           setMode('heart');
         } else if (gesture === 'ok') {
-          scene.selectClosestPhoto(true);
+          if (!ui.el.dialog.open) {
+            scene.selectClosestPhoto(true);
+          }
         } else if (gesture === 'point') {
           musicBox.unlockSfx();
           scene.launchFireworkSalvo('celebrate', true);
@@ -327,8 +329,10 @@ function bootstrap() {
           ui.showToast('请手动复制上方专属链接分享', 3000);
         }
       },
-      onSettingChange() {
-        // Live scene update every frame
+      onSettingChange(key, value) {
+        if (key === 'showFireworks' && !value) {
+          scene.clearAutoFireworks();
+        }
       },
       onResetDefaults() {
         saveCopy(state);
@@ -375,16 +379,19 @@ function bootstrap() {
       async onToggleGesture() {
         if (gestureCtrl.active || gestureCtrl._starting) {
           gestureCtrl.stop();
+          scene.setGesturePerfMode(false);
           ui.setGestureActive(false);
           ui.showToast('已关闭手势控制');
         } else {
           try {
+            scene.setGesturePerfMode(true);
             ui.setGestureActive(true);
             ui.setGestureBadge('1/3 开启相机…');
             await gestureCtrl.start();
             gestureCtrl.syncSceneMode(state.mode);
           } catch (err) {
             gestureCtrl.stop();
+            scene.setGesturePerfMode(false);
             ui.setGestureActive(false);
             ui.showToast(err?.message || '无法启动摄像头手势识别，可直接使用鼠标/触屏交互', 5600);
           }

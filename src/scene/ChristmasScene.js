@@ -13,7 +13,7 @@ import { TreeOrnaments } from './TreeOrnaments.js';
 import { SnowAndSparkles } from './SnowAndSparkles.js';
 import { PhotoOrbs } from './PhotoOrbs.js';
 import { AuroraEnvironment } from './AuroraEnvironment.js';
-import { FireworksSystem } from './FireworksSystem.js';
+import { FireworksSystem } from './FireworksSystem.js?v=g6';
 import { IntroDirector } from './IntroDirector.js';
 
 const MODE_INDEX = { tree: 0, scatter: 1, snowRing: 2, heart: 3 };
@@ -51,6 +51,7 @@ export class ChristmasScene {
     };
 
     this.gestureOrbit = { targetAzimuth: 0, targetPolar: 0, active: false };
+    this._gesturePerfMode = false;
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2(-10, -10);
@@ -444,18 +445,42 @@ export class ChristmasScene {
     this.camTransition.active = true;
   }
 
+  clearAutoFireworks() {
+    this.fireworks.clearAuto();
+  }
+
+  setGesturePerfMode(active) {
+    const next = Boolean(active);
+    if (this._gesturePerfMode === next) return;
+    this._gesturePerfMode = next;
+    // Cap WebGL DPR while camera AI runs on phones/tablets — frees ~2.5-3x GPU fill rate!
+    if (this.tier === 'mobile' || this.tier === 'tablet') {
+      this.resize();
+    }
+  }
+
   setGesturePan(normX, normY, active) {
     this.gestureOrbit.active = active;
     if (active) {
-      this.gestureOrbit.targetAzimuth = normX * 1.1;
-      this.gestureOrbit.targetPolar = normY * 0.45;
+      this.gestureOrbit.targetAzimuth = normX * 1.35;
+      this.gestureOrbit.targetPolar = normY * 0.55;
     }
   }
 
   resize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.tier === 'mobile' ? 1.75 : 2);
+    const tierCap =
+      this.tier === 'mobile'
+        ? this._gesturePerfMode
+          ? 1.0
+          : 1.75
+        : this.tier === 'tablet'
+          ? this._gesturePerfMode
+            ? 1.25
+            : 2
+          : 2;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, tierCap);
 
     this.camera.fov = this.width < 768 ? 52 : 42;
     this.camera.aspect = this.width / this.height;
@@ -498,14 +523,14 @@ export class ChristmasScene {
     this.rig.rotation.y += dt * baseSpin * this.settings.rotationSpeed * spinGate;
 
     if (this.gestureOrbit.active) {
-      this.rig.rotation.y += this.gestureOrbit.targetAzimuth * dt * 0.45;
+      this.rig.rotation.y += this.gestureOrbit.targetAzimuth * dt * 1.15;
       this.rig.rotation.x = THREE.MathUtils.lerp(
         this.rig.rotation.x,
-        this.gestureOrbit.targetPolar * 0.16,
-        Math.min(1, dt * 3)
+        this.gestureOrbit.targetPolar * 0.24,
+        Math.min(1, dt * 6.0)
       );
     } else {
-      this.rig.rotation.x = THREE.MathUtils.lerp(this.rig.rotation.x, 0, Math.min(1, dt * 3));
+      this.rig.rotation.x = THREE.MathUtils.lerp(this.rig.rotation.x, 0, Math.min(1, dt * 3.5));
     }
 
     if (this.camTransition.active) {

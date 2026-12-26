@@ -888,6 +888,17 @@ export class FireworksSystem {
     this.points.geometry.getAttribute('aAlpha').needsUpdate = true;
   }
 
+  clearAuto() {
+    this.pendingLaunches = this.pendingLaunches.filter((item) => item.opts?.userTriggered);
+    this.rockets = this.rockets.filter((r) => r.userTriggered);
+    // Gently accelerate fade-out of active sky sparks so turning off fireworks feels immediate
+    for (let i = 0; i < this.maxParticles; i++) {
+      if (this.active[i]) {
+        this.ages[i] = Math.max(this.ages[i], this.lifetimes[i] * 0.72);
+      }
+    }
+  }
+
   update(time, dt, settings, introActive = false) {
     const isPanorama = settings.cameraPreset === 'panorama';
     const scaleMul = (settings.fireworkScale ?? 1.05) * 0.86;

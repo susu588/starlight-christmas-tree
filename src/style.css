@@ -520,7 +520,7 @@ body.is-shared-view .blessing-hover-tag {
 }
 
 .bottom-capsule-wrap.is-idle {
-  opacity: 0.38;
+  opacity: 0.56;
 }
 
 .bottom-capsule-wrap:hover,
@@ -652,6 +652,7 @@ body.is-zen .restore-hud-btn {
   background: #060810;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
   pointer-events: auto;
+  transition: right 0.24s ease;
 }
 
 .webcam-pip.is-portrait {
@@ -727,15 +728,15 @@ body.is-zen .restore-hud-btn {
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
-  transform: translateY(-8px) scale(0.98);
-  transition: opacity 0.24s ease, transform 0.24s ease;
-  z-index: 20;
+  transform: translateY(-8px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  z-index: 30;
 }
 
 .floating-drawer.is-open {
   pointer-events: auto;
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: none;
 }
 
 .panel-header {
@@ -781,9 +782,11 @@ body.is-zen .restore-hud-btn {
 }
 
 .panel-body {
-  padding: 14px 16px 22px;
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  padding: 14px 16px 34px;
   overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   overscroll-behavior: contain;
   display: flex;
@@ -1098,7 +1101,9 @@ input[type="range"] {
   --control-value: attr(value type(<number>), 50);
   --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
 
+  -webkit-appearance: none;
   appearance: none;
+  touch-action: pan-x;
   inline-size: 100%;
   block-size: 28px;
   margin: 0;
@@ -1166,80 +1171,84 @@ input[type="range"]:focus-visible {
   outline-offset: 2px;
 }
 
-/* Bulletproof Accessible Checkboxes (cross-browser iOS Safari / Android Chrome / Desktop) */
+/* Bulletproof Pill Switch Buttons (<button role="switch"> — works identically on Quark/iOS/Android/Desktop) */
 .toggle-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 6px 10px;
+  gap: 8px;
 }
 
-.toggle-item {
-  display: inline-flex;
+.switch-card {
+  display: flex;
   align-items: center;
-  gap: 9px;
-  min-block-size: 40px;
-  padding: 4px 6px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--text-ivory);
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 206, 248, 0.16);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.15s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
 }
 
-.toggle-item:active {
-  background: rgba(255, 255, 255, 0.08);
+.switch-card:active {
+  transform: scale(0.97);
 }
 
-.checkbox-custom {
-  --checkbox-size: 18px;
-  --checkbox-icon-size: 12px;
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 0 0 18px;
-  width: 18px;
+.switch-card.is-on {
+  border-color: rgba(246, 218, 162, 0.56);
+  background: rgba(236, 208, 140, 0.13);
+  color: var(--text-ivory);
+}
+
+.switch-card:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.switch-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.switch-track {
+  position: relative;
+  flex: 0 0 32px;
+  width: 32px;
   height: 18px;
-  display: inline-grid;
-  place-content: center;
-  margin: 0;
-  border-radius: 5px;
-  border: 1.5px solid rgba(236, 208, 140, 0.65);
-  background-color: rgba(6, 5, 14, 0.72);
-  color: #161106;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  border-radius: 999px;
+  border: 1px solid rgba(236, 208, 140, 0.36);
+  background: rgba(8, 7, 18, 0.85);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
-.checkbox-custom::before {
-  content: "";
-  width: var(--checkbox-icon-size);
-  height: var(--checkbox-icon-size);
-  background-color: currentColor;
-  -webkit-mask: var(--icon-check) no-repeat center / contain;
-  mask: var(--icon-check) no-repeat center / contain;
-  opacity: 0;
-  transform: scale(0);
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(224, 214, 200, 0.65);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .checkbox-custom::before {
-    transition: transform 140ms ease, opacity 140ms ease;
-  }
-}
-
-.checkbox-custom:checked {
-  background-color: var(--gold-primary);
+.switch-card.is-on .switch-track {
+  background: var(--gold-primary);
   border-color: var(--gold-bright);
 }
 
-.checkbox-custom:checked::before {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.checkbox-custom:focus-visible {
-  outline: 2px solid var(--gold-bright);
-  outline-offset: 2px;
+.switch-card.is-on .switch-thumb {
+  transform: translateX(14px);
+  background: #1b1407;
 }
 
 .reset-defaults-btn {
@@ -1290,7 +1299,8 @@ input[type="range"]:focus-visible {
 }
 
 @media (min-width: 769px) {
-  body.is-panel-open .toast-banner {
+  body.is-panel-open .toast-banner,
+  body.is-panel-open .webcam-pip {
     right: 342px;
   }
 }
@@ -1335,29 +1345,25 @@ dialog.ornate-dialog::backdrop {
   transition-behavior: allow-discrete;
 }
 
-dialog.ornate-dialog[open]:where(:not([data-closing])) {
+/* Flat standard selectors so older Chromium/Quark U4 (<112) NEVER drops modal visibility! */
+dialog.ornate-dialog[open]:not([data-closing]) {
   opacity: 1;
+  transform: scale(1) translateY(0);
+}
 
-  @starting-style {
+dialog.ornate-dialog[open]:not([data-closing])::backdrop {
+  background: rgba(3, 4, 14, 0.74);
+  backdrop-filter: blur(7px);
+}
+
+@starting-style {
+  dialog.ornate-dialog[open]:not([data-closing]) {
     opacity: 0;
+    transform: scale(0.92) translateY(10px);
   }
-
-  @media (prefers-reduced-motion: no-preference) {
-    transform: scale(1) translateY(0);
-
-    @starting-style {
-      transform: scale(0.9) translateY(10px);
-    }
-  }
-
-  &::backdrop {
-    background: rgba(3, 4, 14, 0.74);
-    backdrop-filter: blur(7px);
-
-    @starting-style {
-      background: rgba(3, 4, 14, 0);
-      backdrop-filter: blur(0px);
-    }
+  dialog.ornate-dialog[open]:not([data-closing])::backdrop {
+    background: rgba(3, 4, 14, 0);
+    backdrop-filter: blur(0px);
   }
 }
 
@@ -1666,9 +1672,9 @@ dialog.ornate-dialog[open]:where(:not([data-closing])) {
 
   .cap-btn {
     height: 30px;
-    padding: 0 9px;
+    padding: 0 7.5px;
     font-size: 11px;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
   }
 
   .cap-divider {
@@ -1678,13 +1684,13 @@ dialog.ornate-dialog[open]:where(:not([data-closing])) {
   .webcam-pip {
     right: 12px;
     bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-    width: 122px;
-    max-height: 130px;
+    width: 132px;
+    max-height: 136px;
   }
 
   .webcam-pip.is-portrait {
-    width: 90px;
-    max-height: 134px;
+    width: 96px;
+    max-height: 138px;
   }
 
   .floating-drawer {
@@ -1744,29 +1750,25 @@ dialog.share-dialog::backdrop {
   transition-behavior: allow-discrete;
 }
 
-dialog.share-dialog[open]:where(:not([data-closing])) {
+/* Flat standard selectors so older Chromium/Quark U4 (<112) NEVER hides the QR share modal! */
+dialog.share-dialog[open]:not([data-closing]) {
   opacity: 1;
+  transform: scale(1) translateY(0);
+}
 
-  @starting-style {
+dialog.share-dialog[open]:not([data-closing])::backdrop {
+  background: rgba(3, 4, 14, 0.76);
+  backdrop-filter: blur(7px);
+}
+
+@starting-style {
+  dialog.share-dialog[open]:not([data-closing]) {
     opacity: 0;
+    transform: scale(0.94) translateY(8px);
   }
-
-  @media (prefers-reduced-motion: no-preference) {
-    transform: scale(1) translateY(0);
-
-    @starting-style {
-      transform: scale(0.94) translateY(8px);
-    }
-  }
-
-  &::backdrop {
-    background: rgba(3, 4, 14, 0.76);
-    backdrop-filter: blur(7px);
-
-    @starting-style {
-      background: rgba(3, 4, 14, 0);
-      backdrop-filter: blur(0px);
-    }
+  dialog.share-dialog[open]:not([data-closing])::backdrop {
+    background: rgba(3, 4, 14, 0);
+    backdrop-filter: blur(0px);
   }
 }
 

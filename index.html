@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
     <title>星光圣诞树 · 12 — 25 · Merry Christmas</title>
-    <link rel="stylesheet" href="./src/style.css?v=g5" />
+    <link rel="stylesheet" href="./src/style.css?v=g6" />
     <script type="importmap">
       {
         "imports": {
@@ -349,58 +349,58 @@
               </div>
             </div>
 
-            <!-- Visual Switches -->
+            <!-- Visual Switches (Bulletproof <button role="switch"> — works identically on iOS/Android/Quark/Desktop) -->
             <div class="control-block">
-              <span class="block-label">视觉开关</span>
+              <span class="block-label">视觉开关（点击即切换）</span>
               <div class="toggle-grid">
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showLandscape" checked />
-                  <span>星海地面</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showAurora" checked />
-                  <span>极光星云</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showBaseRing" checked />
-                  <span>底部星环</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showReflection" checked />
-                  <span>树下倒影</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showTopStar" checked />
-                  <span>树顶之星</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showSnow" checked />
-                  <span>雪花流星</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showPhotoOrbs" checked />
-                  <span>树上照片</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showOrnaments" checked />
-                  <span>礼盒星晶</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showFireworks" checked />
-                  <span>持续烟花</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showShapedFireworks" checked />
-                  <span>造型烟花</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showBlessingCard" checked />
-                  <span>祝福文案</span>
-                </label>
-                <label class="toggle-item toggle-desktop-only">
-                  <input type="checkbox" class="checkbox-custom" data-setting="showAmbientCode" checked />
-                  <span>左侧代码诗</span>
-                </label>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showLandscape" data-label="星海地面">
+                  <span class="switch-label">星海地面</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showAurora" data-label="极光星云">
+                  <span class="switch-label">极光星云</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showBaseRing" data-label="底部星环">
+                  <span class="switch-label">底部星环</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showReflection" data-label="树下倒影">
+                  <span class="switch-label">树下倒影</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showTopStar" data-label="树顶之星">
+                  <span class="switch-label">树顶之星</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showSnow" data-label="雪花流星">
+                  <span class="switch-label">雪花流星</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showPhotoOrbs" data-label="树上照片">
+                  <span class="switch-label">树上照片</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showOrnaments" data-label="礼盒星晶">
+                  <span class="switch-label">礼盒星晶</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showFireworks" data-label="持续烟花">
+                  <span class="switch-label">持续烟花</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showShapedFireworks" data-label="造型烟花">
+                  <span class="switch-label">造型烟花</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on" data-setting="showBlessingCard" data-label="祝福文案">
+                  <span class="switch-label">祝福文案</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
+                <button type="button" role="switch" aria-checked="true" class="switch-card is-on toggle-desktop-only" data-setting="showAmbientCode" data-label="左侧代码诗">
+                  <span class="switch-label">左侧代码诗</span>
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                </button>
               </div>
             </div>
 
@@ -512,6 +512,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="./src/main.js?v=g5"></script>
+    <script type="module" src="./src/main.js?v=g6"></script>
   </body>
 </html>

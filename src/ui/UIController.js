@@ -95,7 +95,7 @@ export class UIController {
       resetDefaultsBtn: document.getElementById('resetDefaultsBtn'),
 
       sliders: Array.from(document.querySelectorAll('input[type="range"][data-setting]')),
-      toggles: Array.from(document.querySelectorAll('input[type="checkbox"][data-setting]')),
+      toggles: Array.from(document.querySelectorAll('button[role="switch"][data-setting]')),
 
       launchFireworkBtn: document.getElementById('launchFireworkBtn'),
       replayIntroBtn: document.getElementById('replayIntroBtn'),
@@ -330,18 +330,21 @@ export class UIController {
       });
     });
 
-    // Visual toggle checkboxes
-    this.el.toggles.forEach((cb) => {
-      cb.addEventListener('change', () => {
-        const key = cb.dataset.setting;
-        this.state[key] = cb.checked;
+    // Visual toggle switch buttons (pure <button role="switch"> — 100% responsive on every mobile/tablet/desktop browser)
+    this.el.toggles.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.setting;
+        const label = btn.dataset.label || btn.textContent?.trim() || key;
+        const next = !Boolean(this.state[key]);
+        this.state[key] = next;
+        this._syncSwitchButton(btn, next);
         if (key === 'showBlessingCard' || key === 'showAmbientCode') {
           this._syncOverlayVisibility();
-          if (key === 'showBlessingCard') {
-            this.showToast(cb.checked ? '已开启祝福文案显示' : '已隐藏祝福文案（收起面板可见效果）', 2200);
-          }
         }
-        this.callbacks.onSettingChange?.(key, cb.checked);
+        this.callbacks.onSettingChange?.(key, next);
+        const extra = key === 'showBlessingCard' && !next ? '（收起面板可见）' : '';
+        this.showToast(`${next ? '已开启' : '已关闭'}「${label}」${extra}`, 1800);
       });
     });
 
@@ -410,6 +413,11 @@ export class UIController {
     const text = fmt === 'pct' ? `${Math.round(val * 100)}%` : `${val.toFixed(2)}×`;
     out.textContent = text;
     slider.setAttribute('aria-valuetext', text);
+  }
+
+  _syncSwitchButton(btn, isOn) {
+    btn.classList.toggle('is-on', isOn);
+    btn.setAttribute('aria-checked', String(isOn));
   }
 
   _syncAllSliders() {
@@ -604,9 +612,9 @@ export class UIController {
 
     this._syncAllSliders();
 
-    this.el.toggles.forEach((cb) => {
-      const key = cb.dataset.setting;
-      if (key in this.state) cb.checked = Boolean(this.state[key]);
+    this.el.toggles.forEach((btn) => {
+      const key = btn.dataset.setting;
+      if (key in this.state) this._syncSwitchButton(btn, Boolean(this.state[key]));
     });
   }
 

@@ -1,13 +1,13 @@
-// Mobile-, Tablet- & Desktop-ready 21-landmark hand gesture tracker powered by MediaPipe Hands
-// Anti-jitter architecture for rock-solid phone & tablet tracking:
-//   1) Serves MediaPipe Hands JS + WASM + TFLite LOCALLY first (./vendor/mediapipe-hands),
-//      eliminating 30s+ overseas CDN hangs, with CDN fallback if unavailable.
-//   2) High confidence gate (0.72+) + handedness score & minimum palm-scale rejection (filters background noise).
-//   3) Exponential Moving Average (EMA) smoothing on all 21 landmarks + smooth deadzone pan control.
-//   4) Tilt-invariant 3-state finger classifier (UP / CURLED / AMBIGUOUS) combining wrist distance ratios
-//      AND MCP->PIP->TIP joint bend angles so half-bent transitional poses NEVER misfire random gestures!
-//   5) Sliding majority-vote window (6/8 frames) + hold-duration gate + 950ms global mode-switch cooldown
-//      + 450ms hand-loss grace window so modes and badges NEVER jump erratically!
+// Ultra-Calm, Anti-Jitter 3D Hand Gesture Controller powered by MediaPipe Hands (v3)
+// Designed specifically so handheld phones & tablets NEVER flicker or mis-trigger:
+//   1) Uses FULL precision model (modelComplexity: 1) at a calm ~10 FPS on mobile + strict 0.82 confidence.
+//   2) Classifies finger poses in TRUE METRIC 3D SPACE (`multiHandWorldLandmarks`), 100% immune to
+//      camera aspect ratio, portrait/landscape orientation, and palm tilt toward the phone lens!
+//   3) Hand-Stillness Velocity Gate: freezes classification whenever the hand is moving fast (raising
+//      hand, waving, or transitioning between poses) — gestures ONLY fire when held calmly in place!
+//   4) Intentional Hold-to-Confirm (750ms for modes/fireworks, 900ms for OK photo modal) with live
+//      charge progress shown in the badge (e.g. "握拳 60%" -> "✓ 握拳 · 聚拢星树") + 1.8s mode cooldown!
+//   5) Serves MediaPipe Hands JS + WASM + TFLite locally first (zero overseas CDN stalls).
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -25,12 +25,20 @@ const MEDIAPIPE_BASES = [
   'https://unpkg.com/@mediapipe/hands@0.4.1675469240',
 ];
 
+const GESTURE_SHORT = {
+  fist: '握拳',
+  open: '张手',
+  ok: 'OK',
+  peace: '比耶',
+  point: '指天',
+};
+
 const GESTURE_LABELS = {
-  fist: '握拳 · 聚拢星树',
-  open: '张手 · 漫天星河',
-  ok: 'OK · 拾取照片',
-  peace: '比耶 · 星光爱心',
-  point: '指天 · 绽放烟花',
+  fist: '✓ 握拳 · 聚拢星树',
+  open: '✓ 张手 · 漫天星河',
+  ok: '✓ OK · 拾取照片',
+  peace: '✓ 比耶 · 星光爱心',
+  point: '✓ 指天 · 绽放烟花',
 };
 
 function detectMobileOrTablet() {
@@ -89,21 +97,25 @@ function loadScriptWithTimeout(src, timeoutMs = 8000) {
   });
 }
 
+function dist3D(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+}
+
 function dist2DAspect(a, b, aspect = 1) {
   return Math.hypot((a.x - b.x) * aspect, a.y - b.y);
 }
 
-// Cosine of bend angle at joint B between segments A->B and B->C in aspect-corrected 2D space.
-// Returns ~+1.0 when finger is straight, <= 0.15 when finger is strongly folded (>81 deg bend).
-function jointStraightnessCos(a, b, c, aspect = 1) {
-  const v1x = (b.x - a.x) * aspect;
+function jointCos3D(a, b, c) {
+  const v1x = b.x - a.x;
   const v1y = b.y - a.y;
-  const v2x = (c.x - b.x) * aspect;
+  const v1z = (b.z || 0) - (a.z || 0);
+  const v2x = c.x - b.x;
   const v2y = c.y - b.y;
-  const len1 = Math.hypot(v1x, v1y);
-  const len2 = Math.hypot(v2x, v2y);
-  if (len1 < 1e-4 || len2 < 1e-4) return 0;
-  return (v1x * v2x + v1y * v2y) / (len1 * len2);
+  const v2z = (c.z || 0) - (b.z || 0);
+  const l1 = Math.hypot(v1x, v1y, v1z);
+  const l2 = Math.hypot(v2x, v2y, v2z);
+  if (l1 < 1e-5 || l2 < 1e-5) return 0;
+  return (v1x * v2x + v1y * v2y + v1z * v2z) / (l1 * l2);
 }
 
 export class HandGestureController {
@@ -119,6 +131,8 @@ export class HandGestureController {
 
     this._offCanvas = document.createElement('canvas');
     this._offCtx = this._offCanvas.getContext('2d', { willReadFrequently: false });
+    this._lockedVideoW = 0;
+    this._lockedVideoH = 0;
 
     this.active = false;
     this._starting = false;
@@ -128,20 +142,24 @@ export class HandGestureController {
     this.rafId = null;
     this.processing = false;
     this.lastSendAt = 0;
-    this.minIntervalMs = this.isMobileOrTablet ? 66 : 36; // ~15fps mobile, ~28fps desktop
+    // Calm ~10 FPS on mobile with full-precision model (far steadier & cooler than noisy 15fps Lite!)
+    this.minIntervalMs = this.isMobileOrTablet ? 100 : 50;
     this.assetBase = MEDIAPIPE_BASES[0];
     this._consecutiveErrors = 0;
 
-    // Anti-jitter temporal smoothing & consensus voting state
-    this.smoothedLm = null;
+    // Temporal smoothing, stillness gate & hold-to-confirm state
+    this.smoothed2D = null;
+    this.smoothed3D = null;
+    this.prevPalm2D = null;
     this.smoothPanX = 0;
     this.smoothPanY = 0;
-    this.history = [];
-    this.historySize = this.isMobileOrTablet ? 7 : 8;
-    this.consensusRequired = this.isMobileOrTablet ? 5 : 6;
-    this.candidateGesture = 'none';
-    this.candidateSince = 0;
-    this.committedGesture = 'none';
+
+    this.holdGesture = 'none';
+    this.holdStartMs = 0;
+    this.holdMissFrames = 0;
+    this.holdTriggered = false;
+
+    this.committedMode = 'none'; // ONLY tracks mode gestures: 'fist' | 'open' | 'peace'
     this.lastHandSeenAt = 0;
     this.lastModeSwitchTime = 0;
     this.lastPhotoTriggerTime = 0;
@@ -158,7 +176,7 @@ export class HandGestureController {
     };
     this._onOrientation = () => {
       if (this.active) {
-        setTimeout(() => this._syncVideoDimensions(), 300);
+        setTimeout(() => this._syncVideoDimensions(true), 350);
       }
     };
   }
@@ -170,12 +188,15 @@ export class HandGestureController {
   }
 
   _resetTrackingState() {
-    this.smoothedLm = null;
-    this.history.length = 0;
-    this.candidateGesture = 'none';
-    this.candidateSince = 0;
+    this.smoothed2D = null;
+    this.smoothed3D = null;
+    this.prevPalm2D = null;
     this.smoothPanX = 0;
     this.smoothPanY = 0;
+    this.holdGesture = 'none';
+    this.holdStartMs = 0;
+    this.holdMissFrames = 0;
+    this.holdTriggered = false;
   }
 
   async _ensureMediaPipe() {
@@ -241,17 +262,25 @@ export class HandGestureController {
     );
   }
 
-  _syncVideoDimensions() {
+  _syncVideoDimensions(force = false) {
     const vw = this.videoEl.videoWidth || 360;
     const vh = this.videoEl.videoHeight || 480;
+    if (
+      !force &&
+      Math.abs(vw - this._lockedVideoW) < 12 &&
+      Math.abs(vh - this._lockedVideoH) < 12
+    ) {
+      return;
+    }
+    this._lockedVideoW = vw;
+    this._lockedVideoH = vh;
     this.canvasEl.width = vw;
     this.canvasEl.height = vh;
 
-    // 420px offscreen canvas gives crisp finger landmarks while keeping mobile WASM fast & smooth
-    const maxSide = this.isMobileOrTablet ? 420 : 512;
+    const maxSide = this.isMobileOrTablet ? 448 : 512;
     const scale = Math.min(1, maxSide / Math.max(vw, vh));
-    const offW = Math.max(180, Math.round(vw * scale));
-    const offH = Math.max(180, Math.round(vh * scale));
+    const offW = Math.max(192, Math.round(vw * scale));
+    const offH = Math.max(192, Math.round(vh * scale));
     this._offCanvas.width = offW;
     this._offCanvas.height = offH;
     this.videoAspect = this.isMobileOrTablet ? offW / Math.max(1, offH) : vw / Math.max(1, vh);
@@ -283,10 +312,10 @@ export class HandGestureController {
     });
     hands.setOptions({
       maxNumHands: 1,
-      modelComplexity: this.isMobileOrTablet ? 0 : 1,
-      // Strict confidence thresholds eliminate false background detections & twitchy tracking on phones
-      minDetectionConfidence: this.isMobileOrTablet ? 0.72 : 0.75,
-      minTrackingConfidence: this.isMobileOrTablet ? 0.72 : 0.72,
+      // Full-precision model (1) is DRAMATICALLY steadier than Lite (0) on handheld phones!
+      modelComplexity: 1,
+      minDetectionConfidence: 0.82,
+      minTrackingConfidence: 0.8,
     });
     hands.onResults((results) => {
       if (this._sessionId === sessionId) this._onResults(results);
@@ -295,7 +324,7 @@ export class HandGestureController {
     if (typeof hands.initialize === 'function') {
       await withTimeout(
         hands.initialize(),
-        16000,
+        18000,
         isInAppWebView()
           ? '内置浏览器不支持手势引擎，请点右上角用 Safari / Chrome 系统浏览器打开'
           : '手势识别模型初始化超时，请刷新页面或改用系统浏览器重试'
@@ -318,7 +347,7 @@ export class HandGestureController {
     this._starting = true;
     const sessionId = ++this._sessionId;
     this._resetTrackingState();
-    this.committedGesture = 'none';
+    this.committedMode = 'none';
 
     try {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
@@ -354,21 +383,21 @@ export class HandGestureController {
       });
 
       await withTimeout(this.videoEl.play(), 5000, '相机视频预览启动超时，请重试');
-      this._syncVideoDimensions();
+      this._syncVideoDimensions(true);
       if (this._sessionId !== sessionId) return;
 
       this._setBadge('2/3 加载模型…');
       await this._ensureMediaPipe();
       if (this._sessionId !== sessionId) return;
 
-      this._setBadge('3/3 启动识别…');
+      this._setBadge('3/3 启动高精度引擎…');
       await this._initHandsEngine(sessionId);
       if (this._sessionId !== sessionId || !this.hands) return;
 
       const warmupFrame = this._captureInputFrame();
       await withTimeout(
         this.hands.send({ image: warmupFrame }),
-        14000,
+        15000,
         '手势识别引擎预热超时，请关闭后台重开或切换系统浏览器'
       );
       if (this._sessionId !== sessionId) return;
@@ -380,7 +409,7 @@ export class HandGestureController {
       this._consecutiveErrors = 0;
       this.lastSendAt = performance.now();
       this._setBadge('等待手势…');
-      this.callbacks.onStatus?.('手势已就绪 · 保持手势约半秒即可稳定切换');
+      this.callbacks.onStatus?.('高精度手势就绪 · 手势稳住约 0.8 秒即精准触发');
       this._loop(sessionId);
     } catch (err) {
       this._stopStream();
@@ -416,7 +445,7 @@ export class HandGestureController {
       this.stream = await this._openCameraStream();
       this.videoEl.srcObject = this.stream;
       await this.videoEl.play();
-      this._syncVideoDimensions();
+      this._syncVideoDimensions(true);
       this._setBadge('等待手势…');
       this.callbacks.onStatus?.(this.facingMode === 'user' ? '已切换至前置摄像头' : '已切换至后置摄像头');
     } catch (err) {
@@ -431,7 +460,7 @@ export class HandGestureController {
     this._starting = false;
     this.processing = false;
     this._resetTrackingState();
-    this.committedGesture = 'none';
+    this.committedMode = 'none';
     this._lastBadgeText = '';
     document.removeEventListener('visibilitychange', this._onVisibility);
     window.removeEventListener('orientationchange', this._onOrientation);
@@ -462,12 +491,7 @@ export class HandGestureController {
         this.processing = true;
         this.lastSendAt = now;
         try {
-          if (
-            this.canvasEl.width !== this.videoEl.videoWidth ||
-            this.canvasEl.height !== this.videoEl.videoHeight
-          ) {
-            this._syncVideoDimensions();
-          }
+          this._syncVideoDimensions(false);
           const frame = this._captureInputFrame();
           await withTimeout(this.hands.send({ image: frame }), 6000, 'frame-timeout');
           this._consecutiveErrors = 0;
@@ -484,90 +508,133 @@ export class HandGestureController {
     });
   }
 
-  _smoothLandmarks(rawLm) {
-    // Low-pass EMA filter kills frame-to-frame phone landmark tremor without feeling laggy
-    const alpha = this.isMobileOrTablet ? 0.38 : 0.48;
-    if (!this.smoothedLm || this.smoothedLm.length !== rawLm.length) {
-      this.smoothedLm = rawLm.map((p) => ({ x: p.x, y: p.y, z: p.z || 0 }));
-      return this.smoothedLm;
+  _smoothArray(target, raw, alpha) {
+    if (!target || target.length !== raw.length) {
+      return raw.map((p) => ({ x: p.x, y: p.y, z: p.z || 0 }));
     }
-    // If hand jumped across the frame (new hand entered), snap smoothly instead of dragging
-    const jump = Math.hypot(rawLm[0].x - this.smoothedLm[0].x, rawLm[0].y - this.smoothedLm[0].y);
-    const k = jump > 0.25 ? 0.85 : alpha;
-    for (let i = 0; i < rawLm.length; i++) {
-      this.smoothedLm[i].x += (rawLm[i].x - this.smoothedLm[i].x) * k;
-      this.smoothedLm[i].y += (rawLm[i].y - this.smoothedLm[i].y) * k;
-      this.smoothedLm[i].z += ((rawLm[i].z || 0) - this.smoothedLm[i].z) * k;
+    for (let i = 0; i < raw.length; i++) {
+      target[i].x += (raw[i].x - target[i].x) * alpha;
+      target[i].y += (raw[i].y - target[i].y) * alpha;
+      target[i].z += ((raw[i].z || 0) - target[i].z) * alpha;
     }
-    return this.smoothedLm;
+    return target;
   }
 
-  // Returns +1 (clearly UP/straight), -1 (clearly CURLED/folded), or 0 (AMBIGUOUS mid-transition)
-  _fingerState(lm, mcpIdx, pipIdx, dipIdx, tipIdx, aspect) {
-    const wrist = lm[0];
-    const mcp = lm[mcpIdx];
-    const pip = lm[pipIdx];
-    const dip = lm[dipIdx];
-    const tip = lm[tipIdx];
+  // True 3D finger state using MediaPipe metric world landmarks:
+  //   +1 = unambiguously straight, -1 = unambiguously curled, 0 = transitional dead-zone
+  _fingerState3D(wlm, mcpIdx, pipIdx, dipIdx, tipIdx) {
+    const wrist = wlm[0];
+    const mcp = wlm[mcpIdx];
+    const pip = wlm[pipIdx];
+    const dip = wlm[dipIdx];
+    const tip = wlm[tipIdx];
+
+    const tipDist = dist3D(tip, wrist);
+    const pipDist = dist3D(pip, wrist);
+    const mcpDist = dist3D(mcp, wrist);
+
+    const cosPip = jointCos3D(mcp, pip, dip);
+    const cosDip = jointCos3D(pip, dip, tip);
+    const minCos = Math.min(cosPip, cosDip);
+
+    if (tipDist > pipDist * 1.18 && tipDist > mcpDist * 1.32 && minCos > 0.65) {
+      return 1;
+    }
+    if ((tipDist < pipDist * 0.96 && cosPip < 0.22) || tipDist < mcpDist * 1.02) {
+      return -1;
+    }
+    return 0;
+  }
+
+  // Aspect-corrected 2D fallback if world landmarks are unavailable
+  _fingerState2D(lm2D, mcpIdx, pipIdx, dipIdx, tipIdx, aspect) {
+    const wrist = lm2D[0];
+    const mcp = lm2D[mcpIdx];
+    const pip = lm2D[pipIdx];
+    const dip = lm2D[dipIdx];
+    const tip = lm2D[tipIdx];
 
     const tipDist = dist2DAspect(tip, wrist, aspect);
     const pipDist = dist2DAspect(pip, wrist, aspect);
     const mcpDist = dist2DAspect(mcp, wrist, aspect);
 
-    const cosPip = jointStraightnessCos(mcp, pip, dip, aspect);
-    const cosDip = jointStraightnessCos(pip, dip, tip, aspect);
-    const minCos = Math.min(cosPip, cosDip);
+    const v1x = (pip.x - mcp.x) * aspect;
+    const v1y = pip.y - mcp.y;
+    const v2x = (dip.x - pip.x) * aspect;
+    const v2y = dip.y - pip.y;
+    const l1 = Math.hypot(v1x, v1y);
+    const l2 = Math.hypot(v2x, v2y);
+    const cosPip = l1 > 1e-4 && l2 > 1e-4 ? (v1x * v2x + v1y * v2y) / (l1 * l2) : 0;
 
-    // Clearly straight & extended
-    if (tipDist > pipDist * 1.16 && tipDist > mcpDist * 1.26 && minCos > 0.56) {
+    if (tipDist > pipDist * 1.18 && tipDist > mcpDist * 1.3 && cosPip > 0.65) {
       return 1;
     }
-    // Clearly folded / curled tightly into palm (strict threshold prevents mid-motion misfires!)
     if ((tipDist < pipDist * 0.92 && cosPip < 0.15) || tipDist < mcpDist * 0.98) {
       return -1;
     }
-    // Ambiguous intermediate state (during hand open/close transition)
     return 0;
   }
 
-  _classifyGesture(lm) {
+  _classifyGesture(lm2D, wlm3D = null) {
     const aspect = this.videoAspect || 1;
-    const wrist = lm[0];
-    const palmScale = dist2DAspect(wrist, lm[9], aspect);
 
-    // Reject tiny distant hands / noisy background false positives
-    if (palmScale < 0.085) return 'none';
+    // 1) Screen-space sanity bounds: reject tiny distant noise OR hands clipped off screen edges!
+    const palm2D = dist2DAspect(lm2D[0], lm2D[9], aspect);
+    if (palm2D < 0.11 || palm2D > 0.78) return 'none';
+    const cx = lm2D[9].x;
+    const cy = lm2D[9].y;
+    if (cx < 0.06 || cx > 0.94 || cy < 0.06 || cy > 0.94) return 'none';
 
-    const idx = this._fingerState(lm, 5, 6, 7, 8, aspect);
-    const mid = this._fingerState(lm, 9, 10, 11, 12, aspect);
-    const ring = this._fingerState(lm, 13, 14, 15, 16, aspect);
-    const pinky = this._fingerState(lm, 17, 18, 19, 20, aspect);
+    const use3D = Array.isArray(wlm3D) && wlm3D.length === 21;
+    const idx = use3D
+      ? this._fingerState3D(wlm3D, 5, 6, 7, 8)
+      : this._fingerState2D(lm2D, 5, 6, 7, 8, aspect);
+    const mid = use3D
+      ? this._fingerState3D(wlm3D, 9, 10, 11, 12)
+      : this._fingerState2D(lm2D, 9, 10, 11, 12, aspect);
+    const ring = use3D
+      ? this._fingerState3D(wlm3D, 13, 14, 15, 16)
+      : this._fingerState2D(lm2D, 13, 14, 15, 16, aspect);
+    const pinky = use3D
+      ? this._fingerState3D(wlm3D, 17, 18, 19, 20)
+      : this._fingerState2D(lm2D, 17, 18, 19, 20, aspect);
 
-    // 1) OK / Pinch (👌): thumb tip & index tip tightly touching, index bent, middle+ring+pinky clearly UP
-    const pinchRatio = dist2DAspect(lm[4], lm[8], aspect) / palmScale;
-    if (pinchRatio < 0.3 && idx !== 1 && mid === 1 && ring === 1 && pinky === 1) {
+    const palmRef = use3D ? Math.max(0.03, dist3D(wlm3D[0], wlm3D[9])) : palm2D;
+    const pinchRatio = use3D
+      ? dist3D(wlm3D[4], wlm3D[8]) / palmRef
+      : dist2DAspect(lm2D[4], lm2D[8], aspect) / palmRef;
+
+    // 1) OK (👌): thumb & index tightly pinched, index NOT straight, middle + ring + pinky clearly UP
+    if (pinchRatio < 0.34 && idx !== 1 && mid === 1 && ring === 1 && pinky === 1) {
       return 'ok';
     }
 
-    // 2) Closed Fist (✊): ALL 4 fingers unambiguously CURLED (never fires on half-relaxed hands!)
-    if (idx === -1 && mid === -1 && ring === -1 && pinky === -1) {
+    // 2) Closed Fist (✊): ALL 4 fingers clearly curled + thumb not sticking straight out
+    const thumbSpread = use3D
+      ? dist3D(wlm3D[4], wlm3D[17]) / palmRef
+      : dist2DAspect(lm2D[4], lm2D[17], aspect) / palmRef;
+    if (idx === -1 && mid === -1 && ring === -1 && pinky === -1 && thumbSpread < 1.35) {
       return 'fist';
     }
 
-    // 3) Open Palm (🖐️): ALL 4 fingers unambiguously UP + palm open
-    const spreadRatio = dist2DAspect(lm[8], lm[20], aspect) / palmScale;
-    if (idx === 1 && mid === 1 && ring === 1 && pinky === 1 && spreadRatio > 0.62) {
+    // 3) Open Palm (🖐️): ALL 4 fingers clearly straight + wide hand span
+    const spanRatio = use3D
+      ? dist3D(wlm3D[8], wlm3D[20]) / palmRef
+      : dist2DAspect(lm2D[8], lm2D[20], aspect) / palmRef;
+    if (idx === 1 && mid === 1 && ring === 1 && pinky === 1 && spanRatio > 0.65 && thumbSpread > 0.95) {
       return 'open';
     }
 
-    // 4) Point Up (☝️): ONLY index clearly UP (pointing upward) and other 3 clearly CURLED
-    if (idx === 1 && mid === -1 && ring === -1 && pinky === -1 && lm[8].y < lm[5].y) {
+    // 4) Point Up (☝️): ONLY index clearly straight & pointing upward; middle + ring + pinky tightly curled
+    if (idx === 1 && mid === -1 && ring === -1 && pinky === -1 && lm2D[8].y < lm2D[5].y - 0.05) {
       return 'point';
     }
 
-    // 5) Victory / Peace (✌️): index + middle clearly UP with V-spread, ring + pinky clearly CURLED
-    const vSpread = dist2DAspect(lm[8], lm[12], aspect) / palmScale;
-    if (idx === 1 && mid === 1 && ring === -1 && pinky === -1 && vSpread > 0.24) {
+    // 5) Victory / Peace (✌️): index + middle clearly straight with clear V-spread; ring + pinky tightly curled
+    const vSpread = use3D
+      ? dist3D(wlm3D[8], wlm3D[12]) / palmRef
+      : dist2DAspect(lm2D[8], lm2D[12], aspect) / palmRef;
+    if (idx === 1 && mid === 1 && ring === -1 && pinky === -1 && vSpread > 0.32) {
       return 'peace';
     }
 
@@ -610,31 +677,14 @@ export class HandGestureController {
     ctx.restore();
   }
 
-  _getConsensusGesture() {
-    if (this.history.length < this.consensusRequired) return 'none';
-    const counts = {};
-    let bestGesture = 'none';
-    let bestCount = 0;
-    for (const g of this.history) {
-      if (g === 'none') continue;
-      counts[g] = (counts[g] || 0) + 1;
-      if (counts[g] > bestCount) {
-        bestCount = counts[g];
-        bestGesture = g;
-      }
-    }
-    return bestCount >= this.consensusRequired ? bestGesture : 'none';
-  }
-
   _onResults(results) {
     const now = performance.now();
-    const rawLm = results.multiHandLandmarks?.[0] || null;
-    const score = results.multiHandedness?.[0]?.score ?? 1.0;
+    const raw2D = results.multiHandLandmarks?.[0] || null;
+    const raw3D = results.multiHandWorldLandmarks?.[0] || null;
 
-    // Reject low-confidence ghost hands
-    if (!rawLm || score < 0.72) {
+    if (!raw2D) {
       this.callbacks.onPan?.(0, 0, false);
-      if (now - this.lastHandSeenAt > 450) {
+      if (now - this.lastHandSeenAt > 550) {
         this._drawSkeleton(null);
         this._resetTrackingState();
         this._setBadge('等待手势…');
@@ -643,69 +693,111 @@ export class HandGestureController {
     }
 
     this.lastHandSeenAt = now;
-    const lm = this._smoothLandmarks(rawLm);
-    this._drawSkeleton(lm);
 
-    const rawGesture = this._classifyGesture(lm);
-    this.history.push(rawGesture);
-    if (this.history.length > this.historySize) {
-      this.history.shift();
+    // Smooth 2D & 3D landmarks strongly to erase handheld camera jitter
+    const alpha = this.isMobileOrTablet ? 0.32 : 0.42;
+    this.smoothed2D = this._smoothArray(this.smoothed2D, raw2D, alpha);
+    if (raw3D) {
+      this.smoothed3D = this._smoothArray(this.smoothed3D, raw3D, alpha);
     }
+    const lm2D = this.smoothed2D;
+    const lm3D = raw3D ? this.smoothed3D : null;
+    this._drawSkeleton(lm2D);
 
-    const consensus = this._getConsensusGesture();
+    // Measure hand motion speed — FREEZE gesture charging whenever the hand is moving/waving!
+    const palmX = lm2D[9].x;
+    const palmY = lm2D[9].y;
+    let motionSpeed = 0;
+    if (this.prevPalm2D) {
+      motionSpeed = Math.hypot(palmX - this.prevPalm2D.x, palmY - this.prevPalm2D.y);
+    }
+    this.prevPalm2D = { x: palmX, y: palmY };
 
-    // Smooth parallax pan ONLY when Open Palm is genuinely active & committed (never on 1-frame noise!)
-    if (this.committedGesture === 'open' && (consensus === 'open' || rawGesture === 'open')) {
+    const rawGesture = this._classifyGesture(lm2D, lm3D);
+
+    // Gentle open-palm parallax ONLY when already in committed 'open' mode
+    if (this.committedMode === 'open' && rawGesture === 'open') {
       const mirror = this.facingMode === 'user';
-      const targetX = (mirror ? 1 - lm[9].x : lm[9].x) * 2 - 1;
-      const targetY = lm[9].y * 2 - 1;
-      this.smoothPanX += (targetX - this.smoothPanX) * 0.22;
-      this.smoothPanY += (targetY - this.smoothPanY) * 0.22;
-      // Deadzone around center so slight hand tremor keeps the tree steady
-      const deadX = Math.abs(this.smoothPanX) < 0.14 ? 0 : this.smoothPanX;
-      const deadY = Math.abs(this.smoothPanY) < 0.14 ? 0 : this.smoothPanY;
+      const targetX = (mirror ? 1 - palmX : palmX) * 2 - 1;
+      const targetY = palmY * 2 - 1;
+      this.smoothPanX += (targetX - this.smoothPanX) * 0.14;
+      this.smoothPanY += (targetY - this.smoothPanY) * 0.14;
+      const deadX = Math.abs(this.smoothPanX) < 0.24 ? 0 : (this.smoothPanX - Math.sign(this.smoothPanX) * 0.24) * 0.65;
+      const deadY = Math.abs(this.smoothPanY) < 0.24 ? 0 : (this.smoothPanY - Math.sign(this.smoothPanY) * 0.24) * 0.65;
       this.callbacks.onPan?.(deadX, deadY, true);
     } else {
       this.callbacks.onPan?.(0, 0, false);
     }
 
-    if (consensus === 'none') {
-      this.candidateGesture = 'none';
-      this.candidateSince = 0;
+    // Hand moving rapidly (waving / raising hand / putting phone down) -> cancel pending trigger!
+    if (motionSpeed > 0.048) {
+      this.holdGesture = 'none';
+      this.holdStartMs = 0;
+      this.holdMissFrames = 0;
+      this.holdTriggered = false;
       return;
     }
 
-    if (consensus !== this.candidateGesture) {
-      this.candidateGesture = consensus;
-      this.candidateSince = now;
+    // Hold-to-confirm state machine (tolerates 1 single dropped frame, resets cleanly on 2 misses)
+    if (rawGesture === 'none') {
+      this.holdMissFrames++;
+      if (this.holdMissFrames >= 2) {
+        this.holdGesture = 'none';
+        this.holdStartMs = 0;
+        this.holdTriggered = false;
+        this._setBadge(this.committedMode !== 'none' ? GESTURE_LABELS[this.committedMode] : '手部检测中…');
+      }
       return;
     }
 
-    // Require brief intentional hold duration so transitioning fingers never trigger stray modes!
-    const holdRequiredMs = consensus === 'ok' ? 420 : 340;
-    if (now - this.candidateSince < holdRequiredMs) {
+    if (rawGesture !== this.holdGesture) {
+      this.holdGesture = rawGesture;
+      this.holdStartMs = now;
+      this.holdMissFrames = 0;
+      this.holdTriggered = false;
       return;
     }
 
-    this._setBadge(GESTURE_LABELS[consensus] || '');
+    this.holdMissFrames = 0;
 
-    if (consensus === 'ok') {
-      if (now - this.lastPhotoTriggerTime > 2800) {
+    // Intentional hold duration: 0.75s for modes/fireworks, 0.9s for OK photo popup
+    const holdRequiredMs = rawGesture === 'ok' ? 900 : 750;
+    const elapsed = now - this.holdStartMs;
+
+    if (elapsed < holdRequiredMs) {
+      // Skip showing charge bar if this mode is already active
+      if (rawGesture !== this.committedMode) {
+        const pct = Math.min(95, Math.round((elapsed / holdRequiredMs) * 100));
+        if (pct >= 25) {
+          this._setBadge(`保持${GESTURE_SHORT[rawGesture]} ${pct}%`);
+        }
+      }
+      return;
+    }
+
+    // Gesture has been held steadily for the full duration -> trigger ONCE cleanly!
+    if (rawGesture === 'ok') {
+      if (!this.holdTriggered && now - this.lastPhotoTriggerTime > 3500) {
+        this.holdTriggered = true;
         this.lastPhotoTriggerTime = now;
-        this.lastModeSwitchTime = now;
-        this.committedGesture = 'ok';
+        this._setBadge(GESTURE_LABELS.ok);
         this.callbacks.onGesture?.('ok');
       }
-    } else if (consensus === 'point') {
-      if (now - this.lastFireworkTriggerTime > 2000) {
+    } else if (rawGesture === 'point') {
+      if (!this.holdTriggered && now - this.lastFireworkTriggerTime > 2500) {
+        this.holdTriggered = true;
         this.lastFireworkTriggerTime = now;
-        this.committedGesture = 'point';
+        this._setBadge(GESTURE_LABELS.point);
         this.callbacks.onGesture?.('point');
       }
-    } else if (consensus !== this.committedGesture && now - this.lastModeSwitchTime > 950) {
+    } else if (rawGesture !== this.committedMode && now - this.lastModeSwitchTime > 1800) {
+      this.holdTriggered = true;
       this.lastModeSwitchTime = now;
-      this.committedGesture = consensus;
-      this.callbacks.onGesture?.(consensus);
+      this.committedMode = rawGesture;
+      this._setBadge(GESTURE_LABELS[rawGesture]);
+      this.callbacks.onGesture?.(rawGesture);
+    } else if (rawGesture === this.committedMode) {
+      this._setBadge(GESTURE_LABELS[rawGesture]);
     }
   }
 }

@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, THEMES } from './config/presets.js';
 import { generateDefaultMemories } from './assets/defaultMemories.js';
 import { ChristmasScene } from './scene/ChristmasScene.js';
 import { UIController } from './ui/UIController.js';
-import { HandGestureController } from './gestures/HandGestureController.js';
+import { HandGestureController } from './gestures/HandGestureController.js?v=g3';
 import { MusicBox } from './audio/MusicBox.js';
 
 const COPY_STORAGE_KEY = 'starlight_tree_custom_copy_v5';

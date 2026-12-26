@@ -496,11 +496,11 @@ export class ChristmasScene {
     this.rig.rotation.y += dt * baseSpin * this.settings.rotationSpeed * spinGate;
 
     if (this.gestureOrbit.active) {
-      this.rig.rotation.y += this.gestureOrbit.targetAzimuth * dt * 0.9;
+      this.rig.rotation.y += this.gestureOrbit.targetAzimuth * dt * 0.45;
       this.rig.rotation.x = THREE.MathUtils.lerp(
         this.rig.rotation.x,
-        this.gestureOrbit.targetPolar * 0.25,
-        Math.min(1, dt * 4)
+        this.gestureOrbit.targetPolar * 0.16,
+        Math.min(1, dt * 3)
       );
     } else {
       this.rig.rotation.x = THREE.MathUtils.lerp(this.rig.rotation.x, 0, Math.min(1, dt * 3));
